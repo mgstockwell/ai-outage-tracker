@@ -42,9 +42,10 @@ jobs:
         run: echo "today=$(date -u +%F)" >> "$GITHUB_OUTPUT"
 
       # Opens (or updates) one pull request with this week's leads, watch-list updates and any
-      # incidents stored in the dataset. Nothing reaches main until you merge it.
+      # incidents stored in the dataset, then merges it automatically (next step).
       # Requires: Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
       - name: Open review pull request
+        id: cpr
         uses: peter-evans/create-pull-request@v7
         with:
           branch: scan/weekly-candidates
@@ -60,3 +61,12 @@ jobs:
           title: "Outage candidates: week ending ${{ steps.date.outputs.today }}"
           body-path: data/candidates/latest.md
           labels: candidates
+
+      # Merge the pull request right away so the dataset and dashboard update weekly
+      # without manual review. The merged PR remains as the weekly record; false alarms
+      # can still be dismissed in data/tracking.csv any time before their store date.
+      - name: Merge the pull request
+        if: steps.cpr.outputs.pull-request-number
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr merge "${{ steps.cpr.outputs.pull-request-number }}" --merge --delete-branch --repo "${{ github.repository }}"

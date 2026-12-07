@@ -58,9 +58,11 @@ It keeps items that name a tracked service and an outage word, then:
 - **Store.** On its `store_after` date (21 days after the outage by default), the row is copied into
   `data/outages.csv` and marked `stored`. The dataset, JSON, dashboard findings and this README are then rebuilt.
 
-All of it arrives as one pull request a week, *"Outage candidates: week ending …"*. Its description lists what's new,
-updated and stored, the full watch list, single-source mentions, and any source that failed. **Nothing reaches the
-dashboard until you merge it**, so the pull request is where you check the facts.
+All of it arrives as one pull request a week, *"Outage candidates: week ending …"*, which is **merged
+automatically** so the dataset and dashboard update every Monday with no action needed. The merged pull request
+is the weekly record: its description lists what's new, updated and stored, the full watch list, single-source
+mentions, and any source that failed. Skim it when you can — anything on the watch list can still be corrected
+or dismissed in `data/tracking.csv` before its store date (21 days by default).
 
 ### Updog by Datadog archive
 
@@ -74,7 +76,7 @@ see [`data/updog/README.md`](data/updog/README.md).
 
 ### Steering the watch list
 
-Edit `data/tracking.csv`, either in the weekly pull request before merging or directly on `main`:
+Edit `data/tracking.csv` directly on `main`, any time before an outage's store date:
 
 | To… | Do this |
 |---|---|
