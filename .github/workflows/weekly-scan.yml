@@ -37,6 +37,10 @@ jobs:
       - name: Rebuild dataset and findings
         run: python scripts/build_data.py
 
+      - name: Record completed scan time
+        run: |
+          python -c "import datetime, json; from pathlib import Path; Path('data/scan.json').write_text(json.dumps({'completed_at': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z')}, indent=1) + '\n', encoding='utf-8')"
+
       - name: Run date
         id: date
         run: echo "today=$(date -u +%F)" >> "$GITHUB_OUTPUT"

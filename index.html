@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Are outages getting worse in the AI era? (2018–2026)</title>
-<meta name="description" content="Curated dataset and dashboard of major consumer outages (banks, payments, carriers, social, cloud, AI) from 2018–2026.">
+<title>Are outages getting worse in the AI era?</title>
+<meta name="description" content="Curated dataset and dashboard of major consumer outages (banks, payments, carriers, social, cloud, AI) since 2018.">
 <link rel="stylesheet" href="assets/theme.css">
 <link rel="stylesheet" href="assets/oa.css">
 </head>
@@ -13,6 +13,7 @@
   <header id="top">
     <h1>Are outages getting worse in the AI era?</h1>
     <p class="live" id="live-status">Looking for what's down <em>right now</em>? <a href="https://updog.ai/" target="_blank" rel="noopener">Updog by Datadog</a> shows live health for 30+ SaaS providers and AWS services, measured from real traffic; <a href="https://downdetector.com/" target="_blank" rel="noopener">Downdetector</a> shows user reports. This page is the long-term history.</p>
+    <p class="sub">Last scan completed: <span data-draw="last-scan">—</span> · Latest stored outage: <span data-draw="a-through">—</span></p>
     <p class="lede">Short answer: <b data-draw="a-headline">—</b> <span data-draw="a-summary">—</span></p>
   </header>
 
@@ -44,7 +45,7 @@
 
   <section class="card" id="timeline-card">
     <h2>Every outage in the set, by industry</h2>
-    <p class="sub">Each circle is one outage. Size shows its impact; color shows its root cause. The dashed line marks ChatGPT's public launch (Nov 30, 2022). Hollow dots have no figure for the selected measure. Point at a circle for details.</p>
+    <p class="sub">Each circle is one outage. Size shows its impact; color shows its root cause. The dashed line marks ChatGPT's public launch (Nov 30, 2022); dotted lines mark the launches below. Hollow dots have no figure for the selected measure. Point at a circle for details.</p>
     <div class="ctl">
       <span>Size by</span>
       <span class="seg" id="sizeby"><button type="button" data-v="reports" aria-pressed="true">Downdetector reports</button><button type="button" data-v="duration" aria-pressed="false">Duration (hours)</button></span>
@@ -59,6 +60,10 @@
       </select></label>
     </div>
     <div class="chart" data-draw="timeline" data-source="outages" style="min-height:340px"></div>
+    <div class="legend milestones">
+      <span><span class="milestone-key" style="border-color:var(--c0)"></span>Claude Opus/Sonnet 4 launched (May 22, 2025)</span>
+      <span><span class="milestone-key" style="border-color:var(--c3)"></span>GPT-5.1 released (Nov 12, 2025)</span>
+    </div>
     <div class="legend" id="cause-legend">
       <span><span class="sw" style="background:var(--dash-c0)"></span>Change / config error</span>
       <span><span class="sw" style="background:var(--dash-c1)"></span>Software bug</span>

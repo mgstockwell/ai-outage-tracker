@@ -51,6 +51,10 @@ oaSimple('a-summary', 'analysis', oaA((a) => a.summary));
 oaSimple('a-yearly-title', 'analysis', oaA((a) => a.yearly_title));
 oaSimple('a-causes-title', 'analysis', oaA((a) => a.causes_title));
 oaSimple('a-through', 'analysis', oaA((a) => a.data_through_label));
+oaSimple('last-scan', 'scan', (s) => {
+  const date = typeof s.completed_at === 'string' ? new Date(s.completed_at) : new Date(NaN);
+  return Number.isNaN(date.getTime()) ? 'Invalid scan date' : d3.utcFormat('%b %-d, %Y %H:%M UTC')(date);
+});
 oaSimple('a-largest-n', 'analysis', oaA((a) => a.largest && oaShort(a.largest.reports)));
 oaSimple('a-largest-who', 'analysis', oaA((a) => a.largest && a.largest.service));
 oaSimple('a-largest-date', 'analysis', oaA((a) => a.largest && a.largest.date_label));
@@ -79,7 +83,7 @@ window.oaTip = (el) => {
 };
 
 dash.draw('timeline', {
-  mount: (el) => { el.replaceChildren(); const svg = d3.select(el).append('svg').attr('role', 'img').attr('aria-label', 'Timeline of outages from 2018 to 2026 by industry, sized by impact and colored by root cause'); return { svg, tip: oaTip(el) }; },
+  mount: (el) => { el.replaceChildren(); const svg = d3.select(el).append('svg').attr('role', 'img').attr('aria-label', 'Timeline of outages by industry, sized by impact and colored by root cause'); return { svg, tip: oaTip(el) }; },
   update: (el, m) => {
     const d = dash.data('outages');
     const svg = m.svg; svg.selectAll('*').remove(); m.tip.hide();
@@ -93,7 +97,8 @@ dash.draw('timeline', {
     const meas = svg.append('text').attr('class', 'lane-lbl');
     let lw = 0; lanes.forEach((l) => { meas.text(l); lw = Math.max(lw, meas.node().getComputedTextLength()); }); meas.remove();
     const narrow = W < 520; const left = narrow ? 8 : lw + 16, right = 16;
-    const x = d3.scaleUtc().domain([new Date('2018-01-01T00:00:00Z'), new Date('2026-12-31T00:00:00Z')]).range([left + 14, W - right - 14]);
+    const lastYear = Math.max(2026, ...d.data.map((r) => new Date(r.date + 'T00:00:00Z').getUTCFullYear()));
+    const x = d3.scaleUtc().domain([new Date('2018-01-01T00:00:00Z'), new Date(Date.UTC(lastYear, 11, 31))]).range([left + 14, W - right - 14]);
     const y = d3.scaleBand().domain(lanes).range([top, top + lanes.length * laneH]);
     const key = oaState.size === 'reports' ? 'reports' : 'duration_hours';
     const maxV = oaState.size === 'reports' ? 17000000 : 168;
@@ -111,6 +116,14 @@ dash.draw('timeline', {
     const ax = x(new Date('2022-11-30T00:00:00Z'));
     svg.append('line').attr('x1', ax).attr('x2', ax).attr('y1', top - 6).attr('y2', top + lanes.length * laneH).style('stroke', 'var(--cds-chart-reference)').style('stroke-dasharray', '4 3');
     svg.append('text').attr('x', ax + 4).attr('y', top + (narrow ? 22 : 4)).text('ChatGPT launch');
+    [
+      { date: '2025-05-22', color: 'var(--c0)', label: 'Claude Opus/Sonnet 4 launched (May 22, 2025)' },
+      { date: '2025-11-12', color: 'var(--c3)', label: 'GPT-5.1 released (Nov 12, 2025)' },
+    ].forEach((event) => {
+      const eventX = x(new Date(event.date + 'T00:00:00Z'));
+      svg.append('line').attr('x1', eventX).attr('x2', eventX).attr('y1', top - 6).attr('y2', top + lanes.length * laneH)
+        .attr('class', 'milestone').attr('aria-label', event.label).style('stroke', event.color).style('stroke-dasharray', '2 3');
+    });
     // bubbles (large first so small sit on top)
     const pts = rows.map((r) => ({ r, v: r[key] == null ? null : +r[key] })).sort((a, b) => (b.v || 0) - (a.v || 0));
     const yOff = narrow ? 8 : 0;
@@ -136,11 +149,11 @@ dash.draw('timeline', {
 });
 
 dash.draw('yearly', {
-  mount: (el) => { el.replaceChildren(); const svg = d3.select(el).append('svg').attr('role', 'img').attr('aria-label', 'Bar chart of the largest Downdetector outage each year, 2018 to 2026, in millions of reports'); return { svg, tip: oaTip(el) }; },
+  mount: (el) => { el.replaceChildren(); const svg = d3.select(el).append('svg').attr('role', 'img').attr('aria-label', 'Bar chart of the largest Downdetector outage each year, in millions of reports'); return { svg, tip: oaTip(el) }; },
   update: (el, m) => {
     const d = dash.data('yearly'); const svg = m.svg; svg.selectAll('*').remove(); m.tip.hide();
     if (d.status !== 'ok') { svg.attr('height', 40).attr('width', '100%').append('text').attr('y', 20).text(d.status === 'error' ? 'Failed to load' : '—'); return; }
-    const years = d3.range(2018, 2027); const by = new Map(d.data.map((r) => [+r.year, r]));
+    const years = d3.range(2018, Math.max(2026, ...d.data.map((r) => +r.year)) + 1); const by = new Map(d.data.map((r) => [+r.year, r]));
     const W = Math.max(280, el.clientWidth), H = 250, top = 22, bottom = 26, left = 4, right = 4;
     svg.attr('width', W).attr('height', H).attr('viewBox', `0 0 ${W} ${H}`);
     const x = d3.scaleBand().domain(years).range([left, W - right]).padding(0.22);
@@ -178,7 +191,7 @@ dash.draw('causes', {
       const segs = order.map((c) => d.data.find((r) => r.era === era && r.cause === c)).filter(Boolean);
       const n = d3.sum(segs, (s) => s.count);
       const y0 = top + i * (barH + gap);
-      svg.append('text').attr('x', 0).attr('y', y0 - 6).style('fill', 'var(--color-fg)').text((era === 'Pre-AI' ? 'Before AI era (2018–Nov 2022)' : 'AI era (Dec 2022–2026)') + ' · ' + n + ' outages');
+      svg.append('text').attr('x', 0).attr('y', y0 - 6).style('fill', 'var(--color-fg)').text((era === 'Pre-AI' ? 'Before AI era (2018–Nov 2022)' : 'AI era (since Dec 2022)') + ' · ' + n + ' outages');
       let acc = 0;
       segs.forEach((s) => {
         const w = x(s.share);

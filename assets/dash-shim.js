@@ -6,6 +6,7 @@
     outages: 'data/outages.json',
     yearly: 'data/yearly_largest.json',
     analysis: 'data/analysis.json',
+    scan: 'data/scan.json',
   };
 
   const store = {};   // id -> {status, data, message}

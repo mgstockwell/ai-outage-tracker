@@ -22,6 +22,7 @@
 .oa .chart svg .lane-lbl { fill: var(--color-fg); }
 .oa .legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin-top: var(--cds-gap-sm); }
 .oa .legend span.sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.oa .milestone-key { display: inline-block; width: 20px; border-top: 2px dotted; margin-right: 6px; vertical-align: middle; }
 .oa .tip { position: absolute; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: 8px 10px; font-size: var(--cds-font-size-caption); max-width: 280px; line-height: 1.45; z-index: 5; }
 .oa .tip b { color: var(--color-fg); }
 .oa .tip .m { color: var(--cds-text-secondary); }
