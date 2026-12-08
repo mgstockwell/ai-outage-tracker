@@ -20,6 +20,7 @@
 .oa .chart { position: relative; width: 100%; }
 .oa .chart svg text { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); font-family: var(--font-anthropic-sans); }
 .oa .chart svg .lane-lbl { fill: var(--color-fg); }
+.oa .chart svg .milestone-label { paint-order: stroke; stroke: var(--color-panel); stroke-width: 4px; stroke-linejoin: round; }
 .oa .legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin-top: var(--cds-gap-sm); }
 .oa .legend span.sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
 .oa .milestone-key { display: inline-block; width: 20px; border-top: 2px dotted; margin-right: 6px; vertical-align: middle; }

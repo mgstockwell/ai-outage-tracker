@@ -83,14 +83,14 @@ window.oaTip = (el) => {
 };
 
 dash.draw('timeline', {
-  mount: (el) => { el.replaceChildren(); const svg = d3.select(el).append('svg').attr('role', 'img').attr('aria-label', 'Timeline of outages by industry, sized by impact and colored by root cause'); return { svg, tip: oaTip(el) }; },
+  mount: (el) => { el.replaceChildren(); const svg = d3.select(el).append('svg').attr('role', 'img').attr('aria-label', 'Timeline of outages since 2020 by industry, sized by impact and colored by root cause'); return { svg, tip: oaTip(el) }; },
   update: (el, m) => {
     const d = dash.data('outages');
     const svg = m.svg; svg.selectAll('*').remove(); m.tip.hide();
     if (d.status !== 'ok') { svg.attr('height', 40).attr('width', '100%').append('text').attr('x', 0).attr('y', 20).text(d.status === 'error' ? 'Failed to load' : '—'); return; }
     const lanes = ['Banking', 'Payments & commerce', 'Cell & ISP', 'Social & streaming', 'Cloud & infrastructure', 'AI services'].filter((c) => !oaState.cat || c === oaState.cat);
-    const rows = oaFilter(d.data).map((r) => ({ ...r, dt: new Date(r.date + 'T12:00:00Z') }));
-    const W = Math.max(300, el.clientWidth), laneH = 52, top = 10, bottom = 28;
+    const rows = oaFilter(d.data).filter((r) => r.date >= '2020-01-01').map((r) => ({ ...r, dt: new Date(r.date + 'T12:00:00Z') }));
+    const W = Math.max(300, el.clientWidth), laneH = 52, top = 78, bottom = 28;
     const H = top + lanes.length * laneH + bottom;
     svg.attr('width', W).attr('height', H).attr('viewBox', `0 0 ${W} ${H}`);
     // measure lane label width
@@ -98,7 +98,7 @@ dash.draw('timeline', {
     let lw = 0; lanes.forEach((l) => { meas.text(l); lw = Math.max(lw, meas.node().getComputedTextLength()); }); meas.remove();
     const narrow = W < 520; const left = narrow ? 8 : lw + 16, right = 16;
     const lastYear = Math.max(2026, ...d.data.map((r) => new Date(r.date + 'T00:00:00Z').getUTCFullYear()));
-    const x = d3.scaleUtc().domain([new Date('2018-01-01T00:00:00Z'), new Date(Date.UTC(lastYear, 11, 31))]).range([left + 14, W - right - 14]);
+    const x = d3.scaleUtc().domain([new Date('2020-01-01T00:00:00Z'), new Date(Date.UTC(lastYear, 11, 31))]).range([left + 14, W - right - 14]);
     const y = d3.scaleBand().domain(lanes).range([top, top + lanes.length * laneH]);
     const key = oaState.size === 'reports' ? 'reports' : 'duration_hours';
     const maxV = oaState.size === 'reports' ? 17000000 : 168;
@@ -112,17 +112,23 @@ dash.draw('timeline', {
     const ticks = x.ticks(d3.utcYear.every(narrow ? 2 : 1));
     svg.append('g').attr('transform', `translate(0,${top + lanes.length * laneH})`).call(d3.axisBottom(x).tickValues(ticks).tickFormat(d3.utcFormat('%Y')).tickSizeOuter(0))
       .call((g) => g.select('.domain').style('stroke', 'var(--cds-chart-axis)')).call((g) => g.selectAll('line').style('stroke', 'var(--cds-chart-axis)'));
-    // AI line
-    const ax = x(new Date('2022-11-30T00:00:00Z'));
-    svg.append('line').attr('x1', ax).attr('x2', ax).attr('y1', top - 6).attr('y2', top + lanes.length * laneH).style('stroke', 'var(--cds-chart-reference)').style('stroke-dasharray', '4 3');
-    svg.append('text').attr('x', ax + 4).attr('y', top + (narrow ? 22 : 4)).text('ChatGPT launch');
-    [
-      { date: '2025-05-22', color: 'var(--c0)', label: 'Claude Opus/Sonnet 4 launched (May 22, 2025)' },
-      { date: '2025-11-12', color: 'var(--c3)', label: 'GPT-5.1 released (Nov 12, 2025)' },
-    ].forEach((event) => {
+    const milestones = [
+      { date: '2022-11-30', color: 'var(--cds-chart-reference)', label: 'ChatGPT launch', full: 'ChatGPT launch (Nov 30, 2022)', dash: '4 3' },
+      { date: '2025-05-22', color: 'var(--c0)', label: 'Claude Opus/Sonnet 4 launch', full: 'Claude Opus/Sonnet 4 launched (May 22, 2025)', dash: '2 3' },
+      { date: '2025-11-12', color: 'var(--c3)', label: 'GPT-5.1 release', full: 'GPT-5.1 released (Nov 12, 2025)', dash: '2 3' },
+    ];
+    milestones.forEach((event, i) => {
       const eventX = x(new Date(event.date + 'T00:00:00Z'));
-      svg.append('line').attr('x1', eventX).attr('x2', eventX).attr('y1', top - 6).attr('y2', top + lanes.length * laneH)
-        .attr('class', 'milestone').attr('aria-label', event.label).style('stroke', event.color).style('stroke-dasharray', '2 3');
+      svg.append('line').attr('x1', eventX).attr('x2', eventX).attr('y1', 20 + i * 20).attr('y2', top + lanes.length * laneH)
+        .attr('class', 'milestone').attr('aria-label', event.full).style('stroke', event.color).style('stroke-dasharray', event.dash);
+    });
+    milestones.forEach((event, i) => {
+      const eventX = x(new Date(event.date + 'T00:00:00Z'));
+      const label = svg.append('text').attr('class', 'milestone-label').attr('x', eventX + (i === 0 ? 4 : -4)).attr('y', 15 + i * 20)
+        .attr('text-anchor', i === 0 ? 'start' : 'end').text(event.label);
+      const box = label.node().getBBox();
+      if (box.x < 4) label.attr('x', +label.attr('x') + 4 - box.x);
+      else if (box.x + box.width > W - 4) label.attr('x', +label.attr('x') + W - 4 - box.x - box.width);
     });
     // bubbles (large first so small sit on top)
     const pts = rows.map((r) => ({ r, v: r[key] == null ? null : +r[key] })).sort((a, b) => (b.v || 0) - (a.v || 0));
