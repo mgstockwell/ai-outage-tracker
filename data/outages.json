@@ -883,5 +883,35 @@
   "cause": "Not disclosed",
   "era": "AI era",
   "source": "https://news.google.com/rss/articles/CBMiigFBVV95cUxOc3NTZG4zSVRjNDFERUhTeEMwQnJfb3IwaHNxRFhyRUJvX1g3bzVPOEluTzd1dkllSU5oT3lkR2pvdjNycXJDWWxDU1RWTWxkTkNqQ1ptY3k2QzRYVHZGT3hNTzhvaUlEV2c1enU2dWJEdFhOYTRQUjc3Y2xPMDdzaUQyWjNCRjNKVXc?oc=5"
+ },
+ {
+  "date": "2026-12-01",
+  "service": "AWS",
+  "category": "Cloud & infrastructure",
+  "region": "Not stated",
+  "duration_hours": 0.1,
+  "duration_note": "measured by Updog (Datadog)",
+  "reports": null,
+  "reports_type": null,
+  "impact_note": "Added by weekly scan from 4 source(s)",
+  "cause_type": "Not disclosed",
+  "cause": "Not disclosed",
+  "era": "AI era",
+  "source": "https://news.google.com/rss/articles/CBMi_gFBVV95cUxPcXctTDNWdWQyTkd5RS1ldldWczRuM0J6RmZLR0k2bl82WnhlTmJMeGlDdG5QQWI0UHVKakt4b21tRGJYaTg3bE9sa1dmejVVZEE1MzB6WHZZdFdnck5fS2VJTUNiZk5MNmtqbmpmUmFvTXpfdkx3WVEzbF90bjVlU0drUW83X3lQUHFtV2pqMVJuZlE4cDZpeFk0UnJHbi1WVlJ3dTVUZmhvd1E2T1Itc0h3bXh5REMwcVZhU3AzVVB3bzd4UHhFUXVuNzJsTGxtemxIZkxhRXZZVFNuVUpBbGV0X1h2elc1RmVGUE56Mmw3WEQxLWRUcGRNU19Td9IBgwJBVV95cUxNNmpIZmN2VW5tMFN5eU85TllMWl9pdFVtM0hlay10VW13M0pVLXhDMmdFR3drcFhPbDFZcTlUMVllMHFyV1NNM0FoUlZiN1J1Snp4ZGQ4TkZRZDh3SXc1RDdwRHZ4UkdtMHF2WnkzbEhueV9UTHhTTTJGS0tFRUllLWJyV191eGhaUmhLVmJlTF85RHUtT0otVWoyVUtQVThTalQxZnhZR2w3ckhieTh5RTFiajdFbFV2MG9XRmV4dWp3ZnpXRThLdkpfcWowRHZZZVVSMDNEVnVJZDhPcERDbWJiUHJGUHpsbXpRV2tkY0tUdUUyZXk4NEF5b3JkMjZGbjJB?oc=5"
+ },
+ {
+  "date": "2026-12-01",
+  "service": "Chase",
+  "category": "Banking",
+  "region": "Not stated",
+  "duration_hours": null,
+  "duration_note": null,
+  "reports": null,
+  "reports_type": null,
+  "impact_note": "Added by weekly scan from 2 source(s)",
+  "cause_type": "Not disclosed",
+  "cause": "Not disclosed",
+  "era": "AI era",
+  "source": "https://news.google.com/rss/articles/CBMijgFBVV95cUxOQzNxdlJieUxtSmstbTBqc3N3SWlxV1EweE9ZRUhDaW9KdE4weTdEeHpsQlNwcEFVcmt5YmVLYVNwZ2tRSWR2eU9wdnltOVUzNkZpOHNyb3YzMzFLMlRhNVF1Tk5uUEdycjJUVm9ESFRmeUNJNVJuQk1HNGpqMGxRTTNhTWkwdXp2bENyN3ln?oc=5"
  }
 ]
