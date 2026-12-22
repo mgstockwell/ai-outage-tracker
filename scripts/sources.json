@@ -5,7 +5,7 @@
   "_watch_days": "How long a new outage stays on the watch list (data/tracking.csv) collecting updates before it is stored in data/outages.csv.",
   "max_follow_ups": 15,
   "user_agent": "ai-outage-tracker/1.0 (+https://github.com/mgstockwell/ai-outage-tracker)",
-  "outage_keywords": ["outage", "outages", "down", "disruption", "disrupted", "not working", "went dark", "service issues", "problems", "glitch", "offline", "restored"],
+  "outage_keywords": ["outage", "outages", "down", "disruption", "disrupted", "not working", "went dark", "service issues", "problems", "glitch", "offline", "restored", "unavailable", "unable to access", "can't access", "cannot access"],
   "exclude_sources": ["Facebook", "Instagram", "YouTube", "TikTok", "X", "Reddit", "LinkedIn", "Threads", "MSN"],
   "_exclude_sources": "Publisher names (from Google News) or domains to ignore: social-media posts, aggregators.",
   "exclude_keywords": ["scheduled maintenance", "power outage map", "weather", "hurricane", "storm", "earnings call", "stock is down", "shares down", "down payment", "downgrade"],
@@ -70,7 +70,7 @@
     "endpoint": "https://api.gdeltproject.org/api/v2/doc/doc",
     "max_records": 250,
     "pause_seconds": 15,
-    "retries": 3,
+    "retries": 1,
     "queries": [
       "downdetector (outage OR down) sourcelang:english",
       "outage (bank OR banking OR Zelle) sourcelang:english",
@@ -78,6 +78,11 @@
       "outage (Verizon OR \"AT&T\" OR \"T-Mobile\" OR Xfinity OR Spectrum OR Starlink) sourcelang:english",
       "outage (AWS OR Azure OR Cloudflare OR \"Google Cloud\" OR \"Microsoft 365\") sourcelang:english",
       "outage (ChatGPT OR OpenAI OR Claude OR Gemini OR Copilot) sourcelang:english"
+    ],
+    "discovery_queries": [
+      "(insurance OR insurer) (customers OR claims) (outage OR offline OR disruption) sourcelang:english",
+      "(retirement OR pension) (accounts OR customers) (outage OR offline OR disruption) sourcelang:english",
+      "(customers OR accounts) (bank OR payments) (outage OR offline OR disruption) sourcelang:english"
     ]
   },
 
@@ -98,6 +103,13 @@
       "Cloudflare outage",
       "Microsoft 365 outage",
       "ChatGPT outage"
+    ],
+    "discovery_queries": [
+      "insurance (customers OR claims) (outage OR offline OR unavailable)",
+      "insurer (systems OR claims) (outage OR disruption OR offline)",
+      "(retirement OR pension) accounts (outage OR offline OR unavailable)",
+      "\"customer accounts\" (unavailable OR offline OR disruption)",
+      "\"customers unable to access\" accounts"
     ]
   },
 

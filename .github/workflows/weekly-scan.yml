@@ -22,7 +22,7 @@ concurrency:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
 
@@ -31,7 +31,7 @@ jobs:
           python-version: "3.12"
 
       - name: Gather candidate outages
-        run: python scripts/gather_sources.py --days "${{ github.event.inputs.days || '7' }}"
+        run: python -u scripts/gather_sources.py --days "${{ github.event.inputs.days || '7' }}"
 
       # Incidents stored this week were appended to data/outages.csv; rebuild the JSON and findings.
       - name: Rebuild dataset and findings

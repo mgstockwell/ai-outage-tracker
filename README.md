@@ -59,6 +59,12 @@ It keeps items that name a tracked service and an outage word, then:
 - **Store.** On its `store_after` date (21 days after the outage by default), the row is copied into
   `data/outages.csv` and marked `stored`. The dataset, JSON, dashboard findings and this README are then rebuilt.
 
+Broader Google News and GDELT searches also look for customer-facing disruptions affecting insurance, retirement,
+banking and payments. Matching articles about companies not already in the service list appear under
+**Unclassified discovery leads** in the weekly report, not on the watch list or dashboard. Review the company,
+customer impact, significance and incident date before adding an incident manually; article dates can be later
+than the start of an outage. These searches do not verify company size and cannot find every outage.
+
 All of it arrives as one pull request a week, *"Outage candidates: week ending …"*, which is **merged
 automatically** so the dataset and dashboard update every Monday with no action needed. The merged pull request
 is the weekly record: its description lists what's new, updated and stored, the full watch list, single-source
@@ -67,6 +73,7 @@ or dismissed in `data/tracking.csv` before its store date (21 days by default).
 
 The dashboard shows the last scan completion time in UTC separately from the most recent stored outage date.
 A scan can complete with individual source failures; check the weekly pull request for those warnings.
+The scan logs each query and stops requesting a host after three consecutive failures in a run.
 The Deploy dashboard workflow publishes `main` after a successful scan or analysis rebuild, and on direct pushes.
 If the scan, merge, or deployment fails, check the Actions run; the previously published dashboard remains available.
 

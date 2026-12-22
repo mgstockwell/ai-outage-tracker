@@ -76,20 +76,29 @@ class Fetcher:
         self.user_agent = user_agent
         self.fixtures = fixtures or {}
         self.errors: list[str] = []
+        self.successes = 0
+        self.failed_hosts: dict[str, int] = {}
 
-    def get(self, url: str, retries: int = 2, timeout: int = 30) -> bytes | None:
+    def get(self, url: str, retries: int = 1, timeout: int = 15) -> bytes | None:
         for key, path in self.fixtures.items():
             if key in url:
+                self.successes += 1
                 return Path(path).read_bytes()
         if self.fixtures:  # offline mode: unknown URL
             self.errors.append(f"no fixture for {url}")
+            return None
+        host = urllib.parse.urlsplit(url).netloc.lower()
+        if self.failed_hosts.get(host, 0) >= 3:
             return None
         last = None
         for attempt in range(retries + 1):
             try:
                 req = urllib.request.Request(url, headers={"User-Agent": self.user_agent})
                 with urllib.request.urlopen(req, timeout=timeout) as resp:
-                    return resp.read()
+                    data = resp.read()
+                self.successes += 1
+                self.failed_hosts[host] = 0
+                return data
             except (urllib.error.URLError, TimeoutError, OSError) as e:
                 last = e
                 if isinstance(e, urllib.error.HTTPError) and e.code in (400, 401, 403, 404):
@@ -104,6 +113,9 @@ class Fetcher:
                         wait = 30 * (attempt + 1)
                 time.sleep(wait)
         self.errors.append(f"{url} -> {last}")
+        self.failed_hosts[host] = self.failed_hosts.get(host, 0) + 1
+        if self.failed_hosts[host] == 3:
+            self.errors.append(f"{host}: skipping remaining requests after 3 consecutive failures")
         return None
 
 
@@ -188,12 +200,14 @@ def from_gdelt(cfg: dict, days: int, fetch: Fetcher, sleep=time.sleep) -> list[d
     if not g.get("enabled"):
         return []
     items = []
-    for i, q in enumerate(g.get("queries", [])):
+    discovery_queries = g.get("discovery_queries", [])
+    for i, q in enumerate(list(g.get("queries", [])) + list(discovery_queries)):
         if i:
             sleep(g.get("pause_seconds", 6))
+        print(f"GDELT: {q}", flush=True)
         params = {"query": q, "mode": "artlist", "format": "json", "sort": "datedesc",
                   "maxrecords": str(g.get("max_records", 250)), "timespan": f"{days}d"}
-        raw = fetch.get(g["endpoint"] + "?" + urllib.parse.urlencode(params), retries=g.get("retries", 3))
+        raw = fetch.get(g["endpoint"] + "?" + urllib.parse.urlencode(params), retries=g.get("retries", 1))
         if not raw:
             continue
         try:
@@ -203,7 +217,8 @@ def from_gdelt(cfg: dict, days: int, fetch: Fetcher, sleep=time.sleep) -> list[d
             continue
         for a in data.get("articles", []):
             items.append({"signal": "news (GDELT)", "title": a.get("title", ""), "url": a.get("url", ""),
-                          "published": parse_date(a.get("seendate")), "summary": "", "query": q})
+                          "published": parse_date(a.get("seendate")), "summary": "", "query": q,
+                          "discovery": q in discovery_queries})
     return items
 
 
@@ -212,9 +227,11 @@ def from_google_news(cfg: dict, days: int, fetch: Fetcher, sleep=time.sleep, ext
     if not g.get("enabled"):
         return []
     items = []
-    for i, q in enumerate(list(g.get("queries", [])) + list(extra_queries)):
+    discovery_queries = g.get("discovery_queries", [])
+    for i, q in enumerate(list(g.get("queries", [])) + list(extra_queries) + list(discovery_queries)):
         if i:
             sleep(g.get("pause_seconds", 2))
+        print(f"Google News: {q}", flush=True)
         params = {"q": f"{q} when:{days}d", "hl": "en-US", "gl": "US", "ceid": "US:en"}
         raw = fetch.get(g["endpoint"] + "?" + urllib.parse.urlencode(params))
         if not raw:
@@ -224,7 +241,7 @@ def from_google_news(cfg: dict, days: int, fetch: Fetcher, sleep=time.sleep, ext
             # Google News titles end with " - Publisher"; keep the publisher as the domain hint.
             items.append({"signal": "news (Google News)", "title": title, "url": e["link"],
                           "published": e["published"], "summary": e["summary"], "query": q,
-                          "source_name": e.get("source", "")})
+                          "source_name": e.get("source", ""), "discovery": q in discovery_queries})
     return items
 
 
@@ -232,6 +249,7 @@ def from_status_feeds(cfg: dict, days: int, fetch: Fetcher, now: dt.datetime) ->
     items = []
     cutoff = now - dt.timedelta(days=days)
     for feed in cfg.get("status_feeds", []):
+        print(f"Status feed: {feed['service']}", flush=True)
         raw = fetch.get(feed["url"])
         if not raw:
             continue
@@ -316,7 +334,12 @@ def collect(cfg: dict, days: int, fetch: Fetcher, now: dt.datetime, seen: set[st
             continue
         hits = [(it["service"], it["category"])] if it.get("service") else match_services(text, matchers)
         if not hits:
-            continue
+            if not it.get("discovery") or not re.search(
+                    r"\b(customers?|users?|accounts?|claims?|policyholders?|insurance|insurers?|retirement|"
+                    r"pensions?|banking|payments?)\b",
+                    text, re.I):
+                continue
+            hits = [("", "")]
         urls.add(key)
         day = (pub or now).date()
         dom = it.get("source_name") or domain_of(url)
@@ -372,7 +395,7 @@ def summary_markdown(clusters, rows, errors, days, now) -> str:
          f"Scan of the last {days} days: {len(rows)} matching articles or status entries, grouped into {len(clusters)} possible incidents.",
          "", "Likely incidents go on the watch list automatically and are stored in `data/outages.csv` after "
          "their watch period. Single-source mentions don't; to keep one, add a row to `data/tracking.csv` "
-         "(or straight to `data/outages.csv`).", ""]
+         "(or straight to `data/outages.csv`). Unclassified discovery leads require manual review.", ""]
 
     def table(cs):
         L.extend(["| Dates | Service | Industry | Sources | Reports cited | Top links |", "|---|---|---|---|---|---|"])
@@ -388,6 +411,15 @@ def summary_markdown(clusters, rows, errors, days, now) -> str:
     table(strong) if strong else L.append("_None this week._\n")
     L.append(f"## Single-source mentions ({len(weak)})\nOften minor or local. Check before adding.\n")
     table(weak) if weak else L.append("_None._\n")
+    discoveries = [r for r in rows if not r["service"]]
+    L.append(f"## Unclassified discovery leads ({len(discoveries)})\n"
+             "Review the company, customer impact and significance before adding to the watch list or dataset.\n")
+    if discoveries:
+        for r in discoveries:
+            L.append(f"- {r['incident_date']}: [{md_escape(r['title'])}]({r['url']}) ({md_escape(r['domain'])})")
+        L.append("")
+    else:
+        L.append("_None._\n")
     if tracked:
         L.append(f"## Already in the dataset ({len(tracked)})\n")
         table(tracked)
@@ -427,9 +459,21 @@ def main(argv=None) -> int:
     follow_ups = [f'"{r["service"]}" outage cause' for r in open_rows][: cfg.get("max_follow_ups", 15)]
     rows = collect(cfg, days, fetch, now, seen, load_tracked(args.outages),
                    sleep=(lambda s: None) if fixtures else time.sleep, follow_ups=follow_ups)
+    total_sources = ((len(cfg.get("gdelt", {}).get("queries", []))
+                      + len(cfg.get("gdelt", {}).get("discovery_queries", [])))
+                     * bool(cfg.get("gdelt", {}).get("enabled"))
+                     + (len(cfg.get("google_news", {}).get("queries", []))
+                        + len(cfg.get("google_news", {}).get("discovery_queries", [])))
+                     * bool(cfg.get("google_news", {}).get("enabled"))
+                     + len(cfg.get("status_feeds", [])))
+    if total_sources and not fetch.successes:
+        for e in fetch.errors:
+            print("WARN:", e, file=sys.stderr)
+        print("ERROR: every source failed; check network access.", file=sys.stderr)
+        return 2
     today = now.date()
     # Every row (including re-read status-page entries) can update the watch list...
-    report = tracking.update(watch, cluster(rows), today, cfg.get("watch_days", 21))
+    report = tracking.update(watch, cluster([r for r in rows if r["service"]]), today, cfg.get("watch_days", 21))
     ucfg = cfg.get("updog", {})
     updog_summary = None
     if ucfg.get("enabled"):
@@ -444,7 +488,7 @@ def main(argv=None) -> int:
     stored = [] if args.dry_run else tracking.store_due(watch, args.outages, today, AI_ERA_START)
     # ...but only links not reported before are listed as new leads.
     rows = [r for r in rows if not r["seen_before"]]
-    clusters = cluster(rows)
+    clusters = cluster([r for r in rows if r["service"]])
     md = summary_markdown(clusters, rows, fetch.errors, days, now)
     md = md.replace("## Likely incidents", tracking.report_markdown(report, stored, watch) + "\n"
                     + (updog.report_markdown(updog_summary) + "\n" if updog_summary else "") + "## Likely incidents", 1)
@@ -470,12 +514,6 @@ def main(argv=None) -> int:
 
     for e in fetch.errors:
         print("WARN:", e, file=sys.stderr)
-    total_sources = (len(cfg.get("gdelt", {}).get("queries", [])) * bool(cfg.get("gdelt", {}).get("enabled"))
-                     + len(cfg.get("google_news", {}).get("queries", [])) * bool(cfg.get("google_news", {}).get("enabled"))
-                     + len(cfg.get("status_feeds", [])))
-    if total_sources and len(fetch.errors) >= total_sources:
-        print("ERROR: every source failed; check network access.", file=sys.stderr)
-        return 2
     return 0
 
 

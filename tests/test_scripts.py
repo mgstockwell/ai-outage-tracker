@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -34,6 +35,20 @@ class Helpers(unittest.TestCase):
 
     def test_normalize_url(self):
         self.assertEqual(g.normalize_url("https://www.A.com/x/?utm_source=y&id=2"), "https://a.com/x?id=2")
+
+    def test_gdelt_discovery_keeps_unknown_company_for_review(self):
+        cfg = {"outage_keywords": ["offline"], "gdelt": {
+            "enabled": True, "endpoint": "https://example.com", "discovery_queries": ["insurance offline"]}}
+        data = {"articles": [{"url": "https://example.com/story", "title": "Insurer takes claims systems offline",
+                              "seendate": "20261116T120000Z"}]}
+        fetch = g.Fetcher("test")
+        with patch.object(fetch, "get", return_value=json.dumps(data).encode()):
+            rows = g.collect(cfg, 7, fetch, dt.datetime(2026, 11, 17, tzinfo=dt.timezone.utc), set(), [],
+                             sleep=lambda _: None)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["service"], "")
+        self.assertIn("Unclassified discovery leads (1)",
+                      g.summary_markdown([], rows, [], 7, dt.datetime(2026, 11, 17)))
 
 
 class EndToEnd(unittest.TestCase):
@@ -64,6 +79,78 @@ class EndToEnd(unittest.TestCase):
             g.main(["--fixtures", str(FIX / "fixtures.json"), "--out", tmp, "--now", "2026-11-17T12:00:00Z"] + iso)
             rows2 = list(csv.DictReader(open(Path(tmp) / "2026-11-17.csv", encoding="utf-8")))
             self.assertEqual(rows2, [])
+
+    def test_discovery_leads_are_reported_but_not_automatically_stored(self):
+        import shutil
+        import tracking
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "news.xml").write_text("""<rss><channel>
+              <item><title>Principal customers unable to access retirement accounts</title>
+                <link>https://example.com/principal</link><pubDate>Mon, 16 Nov 2026 15:00:00 GMT</pubDate></item>
+              <item><title>Allstate insurance systems offline</title>
+                <link>https://example.com/allstate</link><pubDate>Mon, 16 Nov 2026 15:00:00 GMT</pubDate></item>
+              <item><title>Local train station outage</title>
+                <link>https://example.com/train</link><pubDate>Mon, 16 Nov 2026 15:00:00 GMT</pubDate></item>
+              <item><title>Chase customers report banking outage</title>
+                <link>https://example.com/chase</link><pubDate>Mon, 16 Nov 2026 15:00:00 GMT</pubDate></item>
+              </channel></rss>""", encoding="utf-8")
+            (tmp / "fixtures.json").write_text(json.dumps({"news.google.com": "news.xml"}))
+            cfg = {
+                "services": {"Chase": {"category": "Banking", "aliases": ["Chase"]}},
+                "outage_keywords": ["outage", "offline", "unable to access"],
+                "google_news": {"enabled": True, "endpoint": "https://news.google.com/rss/search",
+                                "discovery_queries": ["customer accounts outage"]},
+            }
+            (tmp / "config.json").write_text(json.dumps(cfg))
+            shutil.copy(ROOT / "data" / "outages.csv", tmp / "outages.csv")
+            before = (tmp / "outages.csv").read_bytes()
+            args = ["--config", str(tmp / "config.json"), "--fixtures", str(tmp / "fixtures.json"),
+                    "--out", str(tmp / "candidates"), "--tracking", str(tmp / "tracking.csv"),
+                    "--outages", str(tmp / "outages.csv"), "--now", "2026-11-17T12:00:00Z"]
+
+            self.assertEqual(g.main(args), 0)
+            with (tmp / "candidates" / "2026-11-17.csv").open(encoding="utf-8", newline="") as f:
+                rows = list(csv.DictReader(f))
+            self.assertEqual(len(rows), 3)
+            self.assertEqual({r["title"] for r in rows if not r["service"]},
+                             {"Principal customers unable to access retirement accounts",
+                              "Allstate insurance systems offline"})
+            self.assertEqual([r["service"] for r in rows if r["service"]], ["Chase"])
+            report = (tmp / "candidates" / "latest.md").read_text(encoding="utf-8")
+            self.assertIn("## Unclassified discovery leads (2)", report)
+            self.assertIn("Principal customers unable to access", report)
+            self.assertEqual(tracking.load(tmp / "tracking.csv"), [])
+            self.assertEqual((tmp / "outages.csv").read_bytes(), before)
+
+            self.assertEqual(g.main(args), 0)
+            report = (tmp / "candidates" / "latest.md").read_text(encoding="utf-8")
+            self.assertIn("## Unclassified discovery leads (0)", report)
+
+    def test_all_sources_failing_does_not_write_scan_results(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "config.json").write_text(json.dumps({
+                "google_news": {"enabled": True, "endpoint": "https://news.google.com/rss/search",
+                                "discovery_queries": ["customer accounts outage"]}}))
+            (tmp / "fixtures.json").write_text(json.dumps({"different.example": "unused"}))
+            args = ["--config", str(tmp / "config.json"), "--fixtures", str(tmp / "fixtures.json"),
+                    "--out", str(tmp / "candidates"), "--tracking", str(tmp / "tracking.csv"),
+                    "--outages", str(tmp / "outages.csv"), "--now", "2026-11-17T12:00:00Z"]
+            self.assertEqual(g.main(args), 2)
+            self.assertFalse((tmp / "candidates").exists())
+            self.assertFalse((tmp / "tracking.csv").exists())
+
+
+class Fetching(unittest.TestCase):
+    def test_repeated_failed_requests_skip_the_host(self):
+        fetch = g.Fetcher("test")
+        with patch.object(g.urllib.request, "urlopen", side_effect=OSError("unavailable")) as request:
+            for n in range(4):
+                self.assertIsNone(fetch.get(f"https://example.com/{n}", retries=0))
+        self.assertEqual(request.call_count, 3)
+        self.assertTrue(any("skipping remaining requests" in error for error in fetch.errors))
 
 
 class WatchList(unittest.TestCase):
