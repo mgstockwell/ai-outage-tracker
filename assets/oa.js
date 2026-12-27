@@ -37,6 +37,33 @@ document.querySelectorAll('#catsel').forEach((s) => s.addEventListener('change',
   oaState.cat = s.value;
   dash.draw('timeline'); dash.draw('table');
 }));
+document.querySelector('#discovery-search').addEventListener('input', () => {
+  dash.draw('discovery'); dash.draw('discovery-count');
+});
+
+const oaDiscovery = (rows) => {
+  const query = document.querySelector('#discovery-search').value.trim().toLowerCase();
+  return rows.filter((r) => (r.title + ' ' + r.source).toLowerCase().includes(query));
+};
+dash.draw('discovery-count', (el) => {
+  const d = dash.data('discovery');
+  if (d.status !== 'ok') { el.textContent = d.status === 'error' ? 'Failed to load leads.' : 'Loading leads…'; return; }
+  const count = oaDiscovery(d.data).length;
+  el.textContent = `${count} matching leads${count > 50 ? '; showing the first 50. Search to narrow the list.' : '.'}`;
+});
+dash.draw('discovery', (tb) => {
+  const d = dash.data('discovery');
+  if (d.status !== 'ok') { tb.replaceChildren(); return; }
+  tb.replaceChildren(...oaDiscovery(d.data).slice(0, 50).map((r) => {
+    const tr = document.createElement('tr');
+    const date = document.createElement('td'); date.textContent = r.article_date; tr.appendChild(date);
+    const title = document.createElement('td');
+    const a = document.createElement('a'); a.href = r.url; a.target = '_blank'; a.rel = 'noopener';
+    a.textContent = r.title; title.appendChild(a); tr.appendChild(title);
+    const source = document.createElement('td'); source.textContent = r.source; tr.appendChild(source);
+    return tr;
+  }));
+});
 
 const oaSimple = (name, src, fn) => dash.draw(name, (el) => {
   const d = dash.data(src);
@@ -88,7 +115,7 @@ dash.draw('timeline', {
     const d = dash.data('outages');
     const svg = m.svg; svg.selectAll('*').remove(); m.tip.hide();
     if (d.status !== 'ok') { svg.attr('height', 40).attr('width', '100%').append('text').attr('x', 0).attr('y', 20).text(d.status === 'error' ? 'Failed to load' : '—'); return; }
-    const lanes = ['Banking', 'Payments & commerce', 'Cell & ISP', 'Social & streaming', 'Cloud & infrastructure', 'AI services'].filter((c) => !oaState.cat || c === oaState.cat);
+    const lanes = ['Banking', 'Payments & commerce', 'Insurance & retirement', 'Retail & shopping', 'Cell & ISP', 'Social & streaming', 'Cloud & infrastructure', 'AI services'].filter((c) => !oaState.cat || c === oaState.cat);
     const rows = oaFilter(d.data).filter((r) => r.date >= '2020-01-01').map((r) => ({ ...r, dt: new Date(r.date + 'T12:00:00Z') }));
     const W = Math.max(300, el.clientWidth), laneH = 52, top = 78, bottom = 28;
     const H = top + lanes.length * laneH + bottom;

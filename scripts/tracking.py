@@ -99,12 +99,18 @@ def _find_open(rows, service: str, day: dt.date, text: str, max_age_days: int):
     return best
 
 
+def is_likely(c: dict) -> bool:
+    count = c.get("independent_sources", 0) if c.get("consumer_app", False) else c["sources"]
+    return count >= 2 or c["status_page"]
+
+
 def update(rows: list[dict], clusters: list[dict], today: dt.date, watch_days: int) -> dict:
     """Apply this week's clusters to the watch list. Returns {new, updated, ignored} for the report."""
     report = {"new": [], "updated": [], "late": [], "ignored": 0}
     for c in clusters:
         text = " ".join(f"{r['title']} {r.get('text', '')}" for r in c["rows"])
-        likely = c["sources"] >= 2 or c["status_page"]
+        consumer_app = c.get("consumer_app", False)
+        likely = is_likely(c)
         row = _find_open(rows, c["service"], c["first"], text, max_age_days=watch_days + 14)
         if row is None:
             late = _stored_match(rows, c["service"], c["first"], text)
@@ -116,8 +122,10 @@ def update(rows: list[dict], clusters: list[dict], today: dt.date, watch_days: i
                 continue
             row = {k: "" for k in TRACKING_FIELDS}
             row.update(id=f"{c['first'].isoformat()}-{slug(c['service'])}", service=c["service"], category=c["category"],
-                       incident_date=c["first"].isoformat(), status="watching", first_seen=today.isoformat(),
+                       incident_date=c["first"].isoformat(), status="store" if consumer_app else "watching", first_seen=today.isoformat(),
                        store_after=(c["first"] + dt.timedelta(days=watch_days)).isoformat(), sources="0", max_reports="")
+            if consumer_app:
+                row["notes"] = "First news report date; actual outage start may differ"
             rows.append(row)
             report["new"].append(row)
             changes = ["new"]
@@ -268,7 +276,8 @@ def report_markdown(report: dict, stored: list[dict], rows: list[dict]) -> str:
         L.append("")
     if report["new"]:
         L.append("**New this week:**")
-        L += [f"- {r['incident_date']} {r['service']} ({r['category']}), stores on {r['store_after']}" for r in report["new"]]
+        L += [f"- {r['incident_date']} {r['service']} ({r['category']}), "
+              + ("stored this run" if r in stored else f"stores on {r['store_after']}") for r in report["new"]]
         L.append("")
     if report["updated"]:
         L.append("**Updated this week:**")

@@ -153,6 +153,79 @@ class Fetching(unittest.TestCase):
         self.assertTrue(any("skipping remaining requests" in error for error in fetch.errors))
 
 
+class ConsumerDiscovery(unittest.TestCase):
+    def test_customer_impact_filter_rejects_retail_noise(self):
+        self.assertTrue(g.looks_like_consumer_incident("Walmart website down for customers"))
+        self.assertTrue(g.looks_like_consumer_incident("Allstate takes systems offline"))
+        self.assertFalse(g.looks_like_consumer_incident("Prepare for a power outage with a Walmart generator"))
+        self.assertFalse(g.looks_like_consumer_incident("Walmart will not shut down Game stores"))
+
+    def test_known_company_needs_distinct_publishers_and_headlines(self):
+        import tracking
+        cfg = {"services": {"Walmart": {"category": "Retail & shopping", "aliases": ["Walmart"],
+                                        "consumer_app": True}}, "outage_keywords": ["outage"]}
+        now = dt.datetime(2026, 12, 23, tzinfo=dt.timezone.utc)
+        def article(url, title, publisher):
+            return {"signal": "news (Google News)", "url": url, "title": title, "summary": "",
+                    "published": now, "source_name": publisher, "publisher_url": "https://" + publisher}
+        articles = [article("https://news.google.com/1", "Walmart outage affects customers", "one.example"),
+                    article("https://news.google.com/2", "Walmart outage affects customers", "two.example"),
+                    article("https://news.google.com/3", "Walmart outage affects customers", "one.example")]
+        fetch = g.Fetcher("test")
+        with patch.object(g, "from_gdelt", return_value=[]), patch.object(g, "from_google_news", return_value=articles), \
+                patch.object(g, "from_status_feeds", return_value=[]):
+            rows = g.collect(cfg, 7, fetch, now, {g.normalize_url(articles[0]["url"])}, [])
+        self.assertEqual(len(rows), 3)  # Previously reported evidence is considered again.
+        clusters = g.cluster(rows)
+        self.assertEqual(clusters[0]["independent_sources"], 1)
+        watch = []
+        self.assertEqual(tracking.update(watch, clusters, now.date(), 21)["new"], [])
+
+        articles.append(article("https://news.google.com/4", "Walmart website outage disrupts online orders", "three.example"))
+        with patch.object(g, "from_gdelt", return_value=[]), patch.object(g, "from_google_news", return_value=articles), \
+                patch.object(g, "from_status_feeds", return_value=[]):
+            rows = g.collect(cfg, 7, fetch, now, set(), [])
+        clusters = g.cluster(rows)
+        self.assertEqual(clusters[0]["independent_sources"], 2)
+        report = tracking.update(watch, clusters, now.date(), 21)
+        self.assertEqual(len(report["new"]), 1)
+        self.assertEqual(watch[0]["status"], "store")
+        self.assertIn("First news report date", watch[0]["notes"])
+        with tempfile.TemporaryDirectory() as tmp:
+            import shutil
+            outages = Path(tmp) / "outages.csv"
+            shutil.copy(ROOT / "data" / "outages.csv", outages)
+            stored = tracking.store_due(watch, outages, now.date(), g.AI_ERA_START)
+            self.assertEqual(len(stored), 1)
+            with outages.open(encoding="utf-8", newline="") as f:
+                walmart = [r for r in csv.DictReader(f) if r["service"] == "Walmart"]
+            self.assertEqual(len(walmart), 1)
+            self.assertEqual(walmart[0]["category"], "Retail & shopping")
+            self.assertIn("First news report date", walmart[0]["impact_note"])
+            self.assertIn("stored this run", tracking.report_markdown(report, stored, watch))
+            self.assertEqual(tracking.store_due(watch, outages, now.date(), g.AI_ERA_START), [])
+
+    def test_dashboard_leads_are_deduplicated_and_exclude_stored_matches(self):
+        import build_data
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "2026-12-23.csv"
+            fields = ["incident_date", "service", "category", "title", "url", "domain"]
+            with path.open("w", encoding="utf-8", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=fields)
+                w.writeheader()
+                w.writerows([
+                    dict(incident_date="2026-12-21", service="", category="", title="Unknown company outage",
+                         url="https://example.com/unknown", domain="example.com"),
+                    dict(incident_date="2026-12-21", service="", category="", title="Unknown company outage",
+                         url="https://example.com/unknown", domain="example.com"),
+                    dict(incident_date="2026-12-22", service="Walmart", category="Retail & shopping",
+                         title="Walmart outage", url="https://example.com/walmart", domain="example.com"),
+                ])
+            rows = build_data.build_discovery(Path(tmp), [{"service": "Walmart", "date": "2026-12-21"}])
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["title"], "Unknown company outage")
+
+
 class WatchList(unittest.TestCase):
     """Three weekly runs: detect, update with follow-up coverage, then store."""
 

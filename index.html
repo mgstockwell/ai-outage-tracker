@@ -54,6 +54,8 @@
         <option value="">All industries</option>
         <option>Banking</option>
         <option>Payments &amp; commerce</option>
+        <option>Insurance &amp; retirement</option>
+        <option>Retail &amp; shopping</option>
         <option>Cell &amp; ISP</option>
         <option>Social &amp; streaming</option>
         <option>Cloud &amp; infrastructure</option>
@@ -89,6 +91,19 @@
     </section>
   </div>
 
+  <section class="card" id="discovery-card">
+    <h2>Consumer outage leads</h2>
+    <p class="sub">Unverified news leads from the scan, including companies not yet in the tracker. Dates are article dates, not necessarily outage dates. These are not included in the chart or analysis.</p>
+    <div class="ctl"><label>Search leads <input id="discovery-search" type="search" placeholder="Company or service"></label></div>
+    <p class="sub" data-draw="discovery-count" aria-live="polite">Loading leads…</p>
+    <div class="tw">
+      <table>
+        <thead><tr><th>Article date</th><th>News lead</th><th>Source</th></tr></thead>
+        <tbody data-draw="discovery"></tbody>
+      </table>
+    </div>
+  </section>
+
   <section class="card" id="table-card">
     <h2>All outages</h2>
     <p class="sub">Newest first. "Total" reports are Ookla's full-event counts; "Peak" are the highest counts quoted in news coverage, which are much lower for the same event. The Industry filter above applies here too.</p>
@@ -103,7 +118,7 @@
   <details id="method">
     <summary>How this was built, and what it can't tell you</summary>
     <ul>
-      <li><b>No raw Downdetector history.</b> Downdetector sells its archive through Ookla's paid Downdetector Explorer and does not publish it. This set is hand-curated from Ookla's yearly "largest outages" reports, regulator reports (FCC, CRTC, UK FCA), company post-mortems and news coverage. Each row links its source.</li>
+      <li><b>No raw Downdetector history.</b> Downdetector sells its archive through Ookla's paid Downdetector Explorer and does not publish it. This set combines curated entries and automatically identified outages from Ookla's yearly reports, regulator reports, company post-mortems and news coverage. Automatically identified incidents and dates can contain errors. Each row links its source.</li>
       <li><b>It can't count frequency.</b> The set covers major, widely reported outages, and recent years are much better documented (2025 alone has more entries than 2018–2021 combined). More rows in recent years mostly reflects more reporting, not more outages.</li>
       <li><b>Report counts mix two measures.</b> Ookla's year-end lists give the total reports for a whole event; news stories usually give the peak count at one moment. They are labelled in the table and should not be compared directly.</li>
       <li><b>"AI era"</b> starts with ChatGPT's public launch on Nov 30, 2022. Timing alone can't show that AI caused anything. Two real links exist: AI services such as ChatGPT are now a new kind of service that can go down, and AI workloads add power and capacity strain to data centers (a risk Uptime Institute flags).</li>

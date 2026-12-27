@@ -24,7 +24,8 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 AI_ERA_START = dt.date(2022, 11, 30)  # ChatGPT public launch
 
-CATEGORIES = {"Banking", "Payments & commerce", "Cell & ISP", "Social & streaming", "Cloud & infrastructure", "AI services"}
+CATEGORIES = {"Banking", "Payments & commerce", "Insurance & retirement", "Retail & shopping", "Cell & ISP",
+              "Social & streaming", "Cloud & infrastructure", "AI services"}
 CAUSES = {"Change / config error", "Change / migration", "Software bug", "Hardware / power", "Third-party / vendor", "Not disclosed"}
 REPORT_TYPES = {"", "Total (Downdetector)", "Peak (news)"}
 
@@ -228,6 +229,29 @@ def dump(rows) -> str:
     return json.dumps(rows, ensure_ascii=False, indent=1) + "\n"
 
 
+def build_discovery(directory: Path, outages: list[dict]) -> list[dict]:
+    leads = {}
+    for path in sorted(directory.glob("????-??-??.csv")):
+        with path.open(newline="", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                if row.get("service") and row.get("category") not in {"Insurance & retirement", "Retail & shopping"}:
+                    continue
+                if not row.get("url", "").startswith(("https://", "http://")):
+                    continue
+                if not row.get("title") or not row.get("incident_date"):
+                    continue
+                if row.get("service") and any(
+                        o["service"] == row["service"] and
+                        abs((dt.date.fromisoformat(o["date"]) - dt.date.fromisoformat(row["incident_date"])).days) <= 2
+                        for o in outages):
+                    continue
+                leads[row["url"]] = {
+                    "article_date": row["incident_date"], "title": row["title"], "source": row["domain"],
+                    "url": row["url"], "scan_date": path.stem,
+                }
+    return sorted(leads.values(), key=lambda r: (r["article_date"], r["title"]), reverse=True)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="fail if data/*.json differs from what the CSVs produce")
@@ -239,6 +263,7 @@ def main(argv=None) -> int:
         return 1
     analysis = build_analysis(outages, yearly)
     targets = {DATA / "outages.json": dump(outages), DATA / "yearly_largest.json": dump(yearly),
+               DATA / "discovery.json": dump(build_discovery(DATA / "candidates", outages)),
                DATA / "analysis.json": json.dumps(analysis, ensure_ascii=False, indent=1) + "\n"}
     readme = updated_readme(analysis)
     if readme is not None:

@@ -7,6 +7,7 @@
     yearly: 'data/yearly_largest.json',
     analysis: 'data/analysis.json',
     scan: 'data/scan.json',
+    discovery: 'data/discovery.json',
   };
 
   const store = {};   // id -> {status, data, message}

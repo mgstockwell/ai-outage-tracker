@@ -28,9 +28,8 @@ Output (one set per run, dated by the run day in UTC):
   data/candidates/latest.md       copy of the newest summary (used as the PR body)
   data/candidates/seen_urls.txt   URLs already reported, so weekly runs don't repeat
 
-Nothing is added to data/outages.csv automatically. A person checks each candidate,
-confirms duration, report counts and cause against a primary source, and adds a row.
-Uses only the Python standard library.
+Known consumer-app incidents with sufficient source evidence are stored automatically;
+unclassified leads require review. Uses only the Python standard library.
 """
 from __future__ import annotations
 
@@ -190,6 +189,19 @@ def looks_like_outage(text: str, cfg: dict) -> bool:
     return any(re.search(r"\b" + re.escape(k) + r"\b", low) for k in cfg.get("outage_keywords", []))
 
 
+def looks_like_consumer_incident(title: str) -> bool:
+    impact = re.search(
+        r"\b(customers?|users?|shoppers?|policyholders?|accounts?|claims?|apps?|websites?|sites?|"
+        r"online|systems?|services?|platforms?|payments?|checkout|registers?|orders?|stores?)\b", title, re.I)
+    outage = re.search(
+        r"\b(outages?|offline|disrupt\w*|unavailable|unable to access|can't access|cannot access|"
+        r"not working|service issues|glitch|restored)\b", title, re.I)
+    down = re.search(
+        r"\b(apps?|websites?|sites?|systems?|services?|platforms?|payments?|checkout|registers?)"
+        r"\s+(?:(?:is|are|was|were|went|goes|go)\s+)?down\b", title, re.I)
+    return bool(impact and (outage or down))
+
+
 def strip_html(s: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", s or "")).strip()
 
@@ -241,7 +253,8 @@ def from_google_news(cfg: dict, days: int, fetch: Fetcher, sleep=time.sleep, ext
             # Google News titles end with " - Publisher"; keep the publisher as the domain hint.
             items.append({"signal": "news (Google News)", "title": title, "url": e["link"],
                           "published": e["published"], "summary": e["summary"], "query": q,
-                          "source_name": e.get("source", ""), "discovery": q in discovery_queries})
+                          "source_name": e.get("source", ""), "publisher_url": e.get("source_url", ""),
+                          "discovery": q in discovery_queries})
     return items
 
 
@@ -278,7 +291,7 @@ def parse_feed(raw: bytes, fetch: Fetcher, label: str) -> list[dict]:
     for el in root.iter():
         if local(el.tag) not in ("item", "entry"):
             continue
-        rec = {"title": "", "link": "", "published": None, "summary": "", "source": ""}
+        rec = {"title": "", "link": "", "published": None, "summary": "", "source": "", "source_url": ""}
         for ch in el:
             t = local(ch.tag)
             if t == "title":
@@ -291,6 +304,7 @@ def parse_feed(raw: bytes, fetch: Fetcher, label: str) -> list[dict]:
                 rec["summary"] = strip_html("".join(ch.itertext()))[:600]
             elif t == "source":
                 rec["source"] = (ch.text or "").strip()
+                rec["source_url"] = ch.get("url", "")
         out.append(rec)
     return out
 
@@ -304,6 +318,8 @@ def load_tracked(path: Path) -> list[tuple[dt.date, str]]:
 
 
 def is_tracked(day: dt.date, service: str, tracked) -> bool:
+    if not service:
+        return False
     s = service.lower().split(" ")[0]
     return any(abs((day - d).days) <= 2 and s in name.lower() for d, name in tracked)
 
@@ -322,7 +338,7 @@ def collect(cfg: dict, days: int, fetch: Fetcher, now: dt.datetime, seen: set[st
         key = normalize_url(url)
         # Status pages edit the same incident URL as they learn more (e.g. add a post-mortem),
         # so those are re-read every run; news URLs are only reported once.
-        if key in urls or (key in seen and it["signal"] != "status page"):
+        if key in urls:
             continue
         pub = it.get("published")
         if pub and pub < cutoff:
@@ -333,13 +349,20 @@ def collect(cfg: dict, days: int, fetch: Fetcher, now: dt.datetime, seen: set[st
         if it["signal"] != "status page" and not looks_like_outage(text, cfg):
             continue
         hits = [(it["service"], it["category"])] if it.get("service") else match_services(text, matchers)
+        title_services = {name for name, _ in match_services(it["title"], matchers)}
+        hits = [(name, category) for name, category in hits
+                if not cfg.get("services", {}).get(name, {}).get("consumer_app") or it["signal"] == "status page"
+                or (name in title_services and looks_like_consumer_incident(it["title"]))]
         if not hits:
             if not it.get("discovery") or not re.search(
                     r"\b(customers?|users?|accounts?|claims?|policyholders?|insurance|insurers?|retirement|"
-                    r"pensions?|banking|payments?)\b",
+                    r"pensions?|banking|payments?|retail(?:er|ers)?|shopping|grocer(?:y|ies)|websites?|apps?)\b",
                     text, re.I):
                 continue
             hits = [("", "")]
+        if key in seen and it["signal"] != "status page" and not any(
+                cfg.get("services", {}).get(name, {}).get("consumer_app") for name, _ in hits):
+            continue
         urls.add(key)
         day = (pub or now).date()
         dom = it.get("source_name") or domain_of(url)
@@ -353,6 +376,9 @@ def collect(cfg: dict, days: int, fetch: Fetcher, now: dt.datetime, seen: set[st
                 "query": it.get("query", ""),
                 "text": it.get("summary", ""),
                 "seen_before": key in seen,
+                "publisher": domain_of(it.get("publisher_url", "")) if it["signal"] == "news (Google News)"
+                             else domain_of(url),
+                "consumer_app": cfg.get("services", {}).get(service, {}).get("consumer_app", False),
             })
     rows.sort(key=lambda r: (r["incident_date"], r["service"], r["domain"]), reverse=True)
     return rows
@@ -376,6 +402,15 @@ def cluster(rows: list[dict]) -> list[dict]:
                 clusters.append(cur)
     for c in clusters:
         c["sources"] = len({r["domain"] for r in c["rows"]})
+        publishers, headlines = set(), set()
+        for r in c["rows"]:
+            publisher = r.get("publisher", "")
+            headline = re.sub(r"\W+", " ", r["title"].rsplit(" - ", 1)[0].lower()).strip()
+            if publisher and headline and publisher not in publishers and headline not in headlines:
+                publishers.add(publisher)
+                headlines.add(headline)
+        c["independent_sources"] = len(publishers)
+        c["consumer_app"] = any(r.get("consumer_app", False) for r in c["rows"])
         c["status_page"] = any(r["signal"] == "status page" for r in c["rows"])
         c["max_reports"] = max([int(r["reports_mentioned"]) for r in c["rows"] if r["reports_mentioned"]] or [0])
         c["tracked"] = any(r["already_tracked"] for r in c["rows"])
@@ -388,14 +423,14 @@ def md_escape(s: str) -> str:
 
 
 def summary_markdown(clusters, rows, errors, days, now) -> str:
-    strong = [c for c in clusters if (c["sources"] >= 2 or c["status_page"]) and not c["tracked"]]
+    strong = [c for c in clusters if tracking.is_likely(c) and not c["tracked"]]
     weak = [c for c in clusters if c not in strong and not c["tracked"]]
     tracked = [c for c in clusters if c["tracked"]]
     L = [f"# Outage candidates, {now:%Y-%m-%d}", "",
          f"Scan of the last {days} days: {len(rows)} matching articles or status entries, grouped into {len(clusters)} possible incidents.",
-         "", "Likely incidents go on the watch list automatically and are stored in `data/outages.csv` after "
-         "their watch period. Single-source mentions don't; to keep one, add a row to `data/tracking.csv` "
-         "(or straight to `data/outages.csv`). Unclassified discovery leads require manual review.", ""]
+         "", "Likely incidents go on the watch list and are normally stored after their watch period. "
+         "Qualifying mapped consumer-app incidents are stored immediately. Other mentions and unclassified "
+         "discovery leads require review.", ""]
 
     def table(cs):
         L.extend(["| Dates | Service | Industry | Sources | Reports cited | Top links |", "|---|---|---|---|---|---|"])
@@ -409,7 +444,7 @@ def summary_markdown(clusters, rows, errors, days, now) -> str:
 
     L.append(f"## Likely incidents ({len(strong)})\nReported by 2+ outlets or on the provider's own status page.\n")
     table(strong) if strong else L.append("_None this week._\n")
-    L.append(f"## Single-source mentions ({len(weak)})\nOften minor or local. Check before adding.\n")
+    L.append(f"## Other mentions ({len(weak)})\nInsufficient corroboration. Check before adding.\n")
     table(weak) if weak else L.append("_None._\n")
     discoveries = [r for r in rows if not r["service"]]
     L.append(f"## Unclassified discovery leads ({len(discoveries)})\n"

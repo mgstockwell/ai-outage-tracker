@@ -21,6 +21,16 @@
     "TD Bank":          {"category": "Banking", "aliases": ["TD Bank"]},
     "Fiserv":           {"category": "Banking", "aliases": ["Fiserv"]},
     "FIS":              {"category": "Banking", "aliases": ["FIS Global"]},
+    "Principal Financial": {"category": "Insurance & retirement", "aliases": ["Principal Financial", "Principal Financial Group", "Principal Life", "Principal"], "consumer_app": true},
+    "Allstate":         {"category": "Insurance & retirement", "aliases": ["Allstate"], "consumer_app": true},
+    "Fidelity":         {"category": "Insurance & retirement", "aliases": ["Fidelity Investments", "Fidelity retirement"], "consumer_app": true},
+    "Vanguard":         {"category": "Insurance & retirement", "aliases": ["Vanguard retirement", "Vanguard accounts", "Vanguard app"], "consumer_app": true},
+    "MetLife":          {"category": "Insurance & retirement", "aliases": ["MetLife"], "consumer_app": true},
+    "Walmart":          {"category": "Retail & shopping", "aliases": ["Walmart", "Walmart.com"], "consumer_app": true},
+    "Woolworths":       {"category": "Retail & shopping", "aliases": ["Woolworths"], "consumer_app": true},
+    "Target":           {"category": "Retail & shopping", "aliases": ["Target.com", "Target app", "Target stores"], "consumer_app": true},
+    "Costco":           {"category": "Retail & shopping", "aliases": ["Costco"], "consumer_app": true},
+    "Tesco":            {"category": "Retail & shopping", "aliases": ["Tesco"], "consumer_app": true},
     "Zelle":            {"category": "Banking", "aliases": ["Zelle"]},
     "PayPal":           {"category": "Payments & commerce", "aliases": ["PayPal"]},
     "Venmo":            {"category": "Payments & commerce", "aliases": ["Venmo"]},
@@ -82,7 +92,8 @@
     "discovery_queries": [
       "(insurance OR insurer) (customers OR claims) (outage OR offline OR disruption) sourcelang:english",
       "(retirement OR pension) (accounts OR customers) (outage OR offline OR disruption) sourcelang:english",
-      "(customers OR accounts) (bank OR payments) (outage OR offline OR disruption) sourcelang:english"
+      "(customers OR accounts) (bank OR payments) (outage OR offline OR disruption) sourcelang:english",
+      "(retail OR shopping OR grocery) (customers OR website OR app) (outage OR offline OR disruption) sourcelang:english"
     ]
   },
 
@@ -102,14 +113,16 @@
       "AWS outage",
       "Cloudflare outage",
       "Microsoft 365 outage",
-      "ChatGPT outage"
+      "ChatGPT outage",
+      "Walmart outage"
     ],
     "discovery_queries": [
       "insurance (customers OR claims) (outage OR offline OR unavailable)",
       "insurer (systems OR claims) (outage OR disruption OR offline)",
       "(retirement OR pension) accounts (outage OR offline OR unavailable)",
       "\"customer accounts\" (unavailable OR offline OR disruption)",
-      "\"customers unable to access\" accounts"
+      "\"customers unable to access\" accounts",
+      "(retailer OR grocery OR shopping) (customers OR website OR app) (outage OR offline OR unavailable)"
     ]
   },
 
